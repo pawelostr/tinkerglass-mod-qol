@@ -222,10 +222,11 @@ EXPORT void DuNotificationViewToast_PopUpWithNotification(void *self, void *note
     REAL(void, "DuNotificationViewToast_PopUpWithNotification", void *, void *);
     void *ours[0x100 / sizeof(void *)] = { 0 };
     if (active() && note && filter_note(note, "toast")) note = NULL;
-    /* Ours only while DJI has nothing to say. Of a notification the toast reads the caption and two
-     * optional extras, none here (as analog's stock_ui.c; G3 fw 01.00.1600 and N3 fw 01.00.0900 alike). */
-    if (active() && !note && g_note.until && self && *(void **)self == U.vmt_toast &&
-        (ours[NOTE_CAPTION / sizeof(void *)] = note_caption()))
+    /* Ours only while DJI has nothing to say, and never once race_mode_exit is Off. Of a notification the
+     * toast reads the caption and two optional extras, none here (as analog's stock_ui.c; G3 fw 01.00.1600
+     * and N3 fw 01.00.0900 alike). */
+    if (active() && !note && g_note.until && (cfg_now() & QOL_RACE_EXIT) && self &&
+        *(void **)self == U.vmt_toast && (ours[NOTE_CAPTION / sizeof(void *)] = note_caption()))
         note = ours;
     if (real) real(self, note);
 }
@@ -489,9 +490,10 @@ static void note_show(void *root, int64_t now, int ms, int fov, const char *text
     toast_again(root);
 }
 
-static void tick_note(void *root, int64_t now)
+/* Ends our note when its time is up, or at once when race_mode_exit is turned Off */
+static void tick_note(void *root, int64_t now, unsigned cfg)
 {
-    if (!g_note.until || now < g_note.until) return;
+    if (!g_note.until || (now < g_note.until && (cfg & QOL_RACE_EXIT))) return;
     g_note.until = 0;
     toast_again(root);
 }
@@ -595,7 +597,7 @@ static void ui_tick(void *root, int force)
 
     const unsigned cfg = cfg_now();
     tick_armed(root, now);
-    tick_note(root, now);
+    tick_note(root, now, cfg);
     tick_race(root, now, cfg);
     tick_stay_awake((cfg & QOL_STAY_AWAKE) != 0u);
 
